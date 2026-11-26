@@ -1,4 +1,5 @@
 library(unittest)
+set.seed(2026)
 correlationAnalysis <- omicsViewer:::correlationAnalysis
 
 ph <- data.frame(

@@ -20,4 +20,20 @@ Extracting parameters from drc models
 }
 \note{
 when LL2.X is used, e is estimated as log(e), this function will return e in linear scale instead.
+  The model is assumed to be a log-logistic curve fitted as unweighted
+  least squares with normal errors (\code{type = "continuous"}), as by
+  \code{\link{drmMat}}. Parameters that the model does not estimate (f = 1
+  in LL.4, c = 0 in LL.3, d = 1 in LL.3u, or the value given to the
+  \code{fixed} argument of the model function) have the value fixed in the
+  model function. The p-values are \code{NA} for other drc model types,
+  for weighted and robust fits and for curves whose fixed parameter
+  cannot be read from the model function. With the \code{logDose} or
+  \code{bcVal} argument of \code{drm} the curve is rebuilt on the scale
+  of the fit.
+  Beside the curve parameters, three columns are returned for every curve:
+  \code{pval} and \code{log.pval} are the p-value (-log10) of the
+  likelihood-ratio test of the curve against a flat line (no dose effect,
+  see \code{.dcNoEffectTest}); \code{pseudo.rsq} is the squared correlation
+  of the fitted and the observed values, a descriptive measure of the fit
+  that is not adjusted for the number of curve parameters.
 }

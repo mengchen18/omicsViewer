@@ -1,3 +1,38 @@
+Changes in version 2.1.88
+Package test and build hygiene (2026-11):
+ - keep portable statistical and core-function tests in tests; move UI,
+   browser and developer regression suites to the local-only tests_dev
+   workspace, excluded from Git and package builds
+ - exclude local code-index files from version control
+ - fix panel-registry documentation cross-references
+
+Changes in version 2.1.87
+Dose-response p-values (2026-11):
+ - extractParamDC / extractParamDCList: the ResponseCurve p-values (pval,
+   log.pval) are now the likelihood-ratio test of each curve against a
+   flat line (no dose effect); for a single curve this is the test of
+   drc::noEffect. The former correlation test between fitted and observed
+   values was anti-conservative: with 4-5-parameter log-logistic models,
+   12-20 % of the features without any dose effect had p < 0.05 (3-5 %
+   at 0.01). The new test is close to nominal for LL.4 and conservative
+   for the other models, so weak effects are flagged less often than
+   before
+ - fitted values are rebuilt from the curve parameters, because drc
+   reports mod$predres on a rescaled response for LL.2 and LL.3u when the
+   response is not of magnitude 1-10
+ - for drc objects passed directly (not fitted by drmMat): parameters
+   the model does not estimate have the value fixed in the model function
+   (e.g. the lower limit in LL.4(fixed = c(NA, 2, NA, NA))), which also
+   corrects the range column; models fitted with the logDose or bcVal
+   argument of drm are rebuilt on the scale of the fit
+ - the p-values are NA where the likelihood-ratio test does not apply:
+   weighted and robust fits, other curve families than the log-logistic
+   one, and fixed values that cannot be read from the model function.
+   Every other column is unchanged
+ - column names are unchanged; objects prepared with earlier versions
+   keep the former p-values under the same names
+ - new guard: tests/test_doseCurvePval.R
+
 Changes in version 2.1.81
 SQLite revival (2026-10, branch sqlite-revival):
  - saveOmicsViewerDb now persists the app-ready view: wide GS|* gene-set

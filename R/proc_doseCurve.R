@@ -169,12 +169,144 @@ plotDC <- function(mod, ylab = "Abundance", lty = 2, pch = 19, cex = 1, logx = F
   c + (d - c) / (1 + (x/e)^b)^f
 }
 
+#' Fixed value of a curve parameter that the model does not estimate
+#' @description
+#' A \code{drc} model function estimates only some of the five parameters of
+#' the log-logistic curve (b, c, d, e, f); the others are fixed in its
+#' definition: f = 1 in LL.4, c = 0 in LL.3, d = 1 in LL.3u, or the value
+#' given to the \code{fixed} argument of the model function. This function
+#' reads the fixed value from the model function stored in the \code{drc}
+#' object. The objects returned by \code{\link{drmMat}} carry the name of
+#' the default model function instead of the function itself; for them the
+#' default (c = 0, d = 1, f = 1) is returned.
+#' @param mod a \code{drc} object
+#' @param parm the parameter, one of \code{"c"}, \code{"d"} and \code{"f"}
+#' @param free the estimated parameters of one curve, a named vector
+#' @return A numeric scalar: the fixed value, or \code{NA} when the model
+#'   function is not log-logistic or does not reveal the value.
+#' @keywords internal
+.dcFixedParm <- function(mod, parm, free) {
+  f <- mod$fct
+  if (is.character(f)) {
+    # drmMat replaces the model function by its name
+    known <- f %in% c("LL.2()", "LL.3()", "LL.3u()", "LL.4()", "LL.5()",
+                      "LL2.2()", "LL2.3()", "LL2.3u()", "LL2.4()", "LL2.5()")
+    return(if (known) c(c = 0, d = 1, f = 1)[[parm]] else NA_real_)
+  }
+  if (!inherits(f, c("llogistic", "llogistic2")))
+    return(NA_real_)
+  # the LL.X functions keep the complete vector of fixed values (b, c, d, e,
+  # f; NA for estimated parameters), the LL2.X functions only close over it.
+  # It is only used when its NA's are exactly the estimated parameters
+  all5 <- c("b", "c", "d", "e", "f")
+  fixed <- f$fixed
+  if (!is.numeric(fixed) || length(fixed) != 5L) {
+    fixed <- if (is.function(f$fct)) environment(f$fct)$fixed else NULL
+  }
+  if (is.numeric(fixed) && length(fixed) == 5L && identical(all5[is.na(fixed)], f$names))
+    return(switch(parm, c = fixed[2], d = fixed[3], f = fixed[5], NA_real_))
+  # without it: the accessors of the model function return the fixed or the
+  # fitted limit (f cannot be read then)
+  if (parm %in% c("c", "d")) {
+    acc <- f[[switch(parm, c = "lowerAs", d = "upperAs")]]
+    if (is.function(acc)) {
+      v <- tryCatch(acc(unname(free[f$names])), error = function(e) NA_real_, warning = function(w) NA_real_)
+      if (length(v) == 1L && is.numeric(v))
+        return(as.numeric(v))
+    }
+  }
+  NA_real_
+}
+
+#' Box-Cox transformation of the response in drc models
+#' @description
+#' With the \code{bcVal} argument of \code{drm} the response is
+#' Box-Cox transformed before the model is fitted; the transformation applied
+#' by drc (logarithm for a lambda close to zero).
+#' @param x a numeric vector
+#' @param bc the \code{boxcox} element of a \code{drc} object
+#' @return A numeric vector, \code{NA} when the transformation parameter is
+#'   not available.
+#' @keywords internal
+.dcBoxCox <- function(x, bc) {
+  lam <- if (is.list(bc)) bc$lambda else bc
+  if (!is.numeric(lam) || length(lam) != 1L || is.na(lam))
+    return(rep(NA_real_, length(x)))
+  add <- if (is.list(bc) && !is.null(bc$bcAdd)) bc$bcAdd else 0
+  if (abs(lam) > 0.02) ((x + add)^lam - 1) / lam else log(x + add)
+}
+
+
+#' P-value of one fitted dose-response curve against a flat line
+#' @description
+#' Likelihood-ratio test of a fitted curve against a flat line (no dose
+#'   effect) on the samples of that curve. With normal errors and the
+#'   maximum-likelihood variance the statistic is \code{n * log(RSS0 / RSS1)}
+#'   (\code{RSS1}: residual sum of squares of the curve, \code{RSS0}: of the
+#'   flat line at the mean of the observed values), referred to a chi-square
+#'   distribution with \code{npar - 1} degrees of freedom. For a model with a
+#'   single curve this is the test of \code{drc::noEffect}.
+#' @param fit fitted values of the curve, in the units of the response.
+#' @param obs observed values, in the units of the response.
+#' @param npar number of free parameters of the curve.
+#' @return Named numeric vector of length three: \code{Pval}, \code{log.Pval}
+#'   (-log10 of the p-value) and \code{Pseudo.rsq} (squared correlation of
+#'   fitted and observed values). The p-values are \code{NA} when the test
+#'   cannot be carried out (no residual degrees of freedom, constant response
+#'   or non-finite values); all three are \code{NA} with fewer than two finite
+#'   observations.
+#' @note
+#' The chi-square reference is asymptotic. Under the null hypothesis some
+#'   curve parameters are not identified (the slope and the inflection point
+#'   of a flat log-logistic curve), so the calibration is approximate: in
+#'   simulations it is slightly liberal with few samples and conservative
+#'   with many. For models with a fixed limit (LL.2, LL.3, LL.3u) a flat line
+#'   at the observed level may lie outside the model family; the test is then
+#'   conservative and a fit that is worse than the flat line gives p = 1.
+#' @keywords internal
+.dcNoEffectTest <- function(fit, obs, npar) {
+  na <- c(Pval = NA_real_, log.Pval = NA_real_, Pseudo.rsq = NA_real_)
+  ok <- is.finite(fit) & is.finite(obs)
+  fit <- fit[ok]
+  obs <- obs[ok]
+  n <- length(obs)
+  if (n < 2)
+    return(na)
+  r2 <- suppressWarnings(cor(fit, obs))^2
+  rss1 <- sum((obs - fit)^2)
+  rss0 <- sum((obs - mean(obs))^2)
+  if (n <= npar || !is.finite(rss1) || !is.finite(rss0) || rss0 <= 0)
+    return(c(na[1:2], Pseudo.rsq = r2))
+  # a perfect fit (rss1 = 0) is capped at the resolution of rss0, so that
+  # log.Pval stays finite
+  rss1 <- max(rss1, .Machine$double.eps * rss0)
+  # log.Pval is taken from the log-scale tail probability: Pval may round to
+  # 0 for very large statistics, log.Pval never becomes Inf
+  log.p <- pchisq(max(n * log(rss0 / rss1), 0), df = npar - 1, lower.tail = FALSE, log.p = TRUE)
+  c(Pval = exp(log.p), log.Pval = -log.p / log(10), Pseudo.rsq = r2)
+}
 
 #' Extracting parameters from drc models
 #' @param mod a drc object
 #' @param prefix for column header, the column will be named as prefix|curveid|curveparameter
 #' @note
-#' when LL2.X is used, e is estimated as log(e), this function will return e in linear scale instead. 
+#' when LL2.X is used, e is estimated as log(e), this function will return e in linear scale instead.
+#'   The model is assumed to be a log-logistic curve fitted as unweighted
+#'   least squares with normal errors (\code{type = "continuous"}), as by
+#'   \code{\link{drmMat}}. Parameters that the model does not estimate (f = 1
+#'   in LL.4, c = 0 in LL.3, d = 1 in LL.3u, or the value given to the
+#'   \code{fixed} argument of the model function) have the value fixed in the
+#'   model function. The p-values are \code{NA} for other drc model types,
+#'   for weighted and robust fits and for curves whose fixed parameter
+#'   cannot be read from the model function. With the \code{logDose} or
+#'   \code{bcVal} argument of \code{drm} the curve is rebuilt on the scale
+#'   of the fit.
+#'   Beside the curve parameters, three columns are returned for every curve:
+#'   \code{pval} and \code{log.pval} are the p-value (-log10) of the
+#'   likelihood-ratio test of the curve against a flat line (no dose effect,
+#'   see \code{.dcNoEffectTest}); \code{pseudo.rsq} is the squared correlation
+#'   of the fitted and the observed values, a descriptive measure of the fit
+#'   that is not adjusted for the number of curve parameters.
 #' @return A named numeric vector of model parameters; names are constructed
 #'   as \code{prefix|curveid|parameter}.
 extractParamDC <- function(mod, prefix = "ResponseCurve") {
@@ -198,26 +330,62 @@ extractParamDC <- function(mod, prefix = "ResponseCurve") {
   mod_par <- c(t(pm))
   
   uv <- unique(iv <- mod_id)
-  m2 <- sapply(uv, function(i) {
-    if (length(uv) == 1 && all(uv == "(Intercept)") && length(unique(mod$dataList$curveid)) == 1)
-      d <- mod$predres else
-        d <- mod$predres[mod$dataList$curveid == i, ]
-    cc <- try(cor.test(d[, 1], rowSums(d)), silent = TRUE)
-    if (inherits(cc, "try-error"))
-      return(
-        c(Pval = NA, log.Pval = NA, Pseudo.rsq = NA)
-      )
-    c(Pval = cc$p.value, log.Pval = -log10(cc$p.value), Pseudo.rsq = cc[["estimate"]][[1]]^2)
+  # free parameters of one curve (the columns of parmMat are the curves)
+  npar <- nrow(pm)
+
+  # parameters the model does not estimate have the value fixed in the model
+  # function (c = 0, d = 1, f = 1 for the default functions of drmMat)
+  dflt <- c(c = 0, d = 1, f = 1)
+  fxd <- lapply(names(dflt), function(p)
+    if (p %in% rownames(pm)) NULL else .dcFixedParm(mod, p, setNames(pm[, 1], rownames(pm))))
+  names(fxd) <- names(dflt)
+  # the curve can only be rebuilt when every fixed value is known
+  known <- all(vapply(fxd, function(v) is.null(v) || is.finite(v), logical(1)))
+  # the fixed value where it is known, otherwise the former default
+  pmv <- function(p) {
+    if (is.null(fxd[[p]])) return(pm[p, ])
+    rep(if (is.na(fxd[[p]])) dflt[[p]] else fxd[[p]], length(uv))
+  }
+  pmc <- pmv("c")
+  pmd <- pmv("d")
+  pmf <- pmv("f")
+
+  dl <- mod$dataList
+  wall <- dl$weights
+  # robust fits do not minimise the residual sum of squares
+  robust <- length(mod$robust) > 0L && !all(mod$robust == "none")
+  m2 <- sapply(seq_along(uv), function(k) {
+    # the observations of curve k; the single curve of a model fitted without
+    # curveid has the id "(Intercept)" and no matching value in dataList$curveid
+    idx <- if (length(uv) == 1 && all(uv == "(Intercept)") && length(unique(dl$curveid)) == 1)
+      seq_len(nrow(mod$predres)) else
+        which(suppressWarnings(dl$curveid == uv[k]))
+    # the test applies to a log-logistic curve fitted as unweighted least
+    # squares with normal errors. Other models (binomial, Poisson, ...),
+    # weighted and robust fits and curves with an unknown fixed parameter
+    # keep the former descriptive pseudo.rsq and get NA p-values
+    w <- if (is.null(wall)) 1 else wall[idx]
+    if (!identical(mod$type, "continuous") || !known || robust || anyNA(w) || any(w != w[1])) {
+      d <- mod$predres[idx, , drop = FALSE]
+      return(c(Pval = NA_real_, log.Pval = NA_real_,
+               Pseudo.rsq = if (nrow(d) >= 2) suppressWarnings(cor(d[, 1], rowSums(d)))^2 else NA_real_))
+    }
+    # fitted values are rebuilt from the parameters of the curve, as plotDCMat
+    # draws them: drc reports mod$predres on a rescaled response for LL.2 and
+    # LL.3u when the response is not in the range 1-10. The doses are on a
+    # log scale with the logDose argument of drm, the response is Box-Cox
+    # transformed with its bcVal argument
+    dx <- as.vector(dl$dose)[idx]
+    if (!is.null(mod$logDose) && is.numeric(mod$logDose))
+      dx <- mod$logDose[1]^dx
+    fit <- .modelFormula(dx, b = pm["b", k], c = pmc[k], d = pmd[k], e = pm["e", k], f = pmf[k])
+    if (!is.null(mod$boxcox))
+      fit <- .dcBoxCox(fit, mod$boxcox)
+    # test of the curve against a flat line; replaces the former correlation
+    # test between fitted and observed values, which was anti-conservative
+    .dcNoEffectTest(fit, as.vector(dl$resp)[idx], npar)
   })
   colnames(m2) <- uv
-
-  if (!any(grepl("c", rownames(pm))))
-    pmc  <- 0 else
-      pmc <- pm["c", ]
-
-  if (!any(grepl("d", rownames(pm))))
-    pmd <- 1 else
-      pmd <- pm["d", ]
 
   m2 <- rbind(m2, range = pmc - pmd)
   
@@ -248,12 +416,14 @@ extractParamDC <- function(mod, prefix = "ResponseCurve") {
 
 #' Extracting parameter from a list of drc object
 #' @description
-#' Extracting parameter from a list of drc object and return a data.frame,
-#' which can be incorporated into the object visualized by omicsViewer
+#' Extracting parameter from a list of drc object (e.g. the return value of
+#' \code{\link{drmMat}}) and return a numeric matrix: one row per feature,
+#' one column per curve parameter (see \code{\link{extractParamDC}}). The
+#' matrix can be incorporated into the feature data of the object visualized
+#' by omicsViewer. Features whose fit failed have \code{NA} in every column.
 #' @param x a list of drc object
 #' @param prefix for column header
-#' @return a data.frame
-#' 
+#' @return a numeric matrix, or \code{NULL} when all fittings failed
 extractParamDCList <- function(x, prefix = "ResponseCurve") {
   tx <- lapply(x, function(x) {
     if (!inherits(x, "drc"))

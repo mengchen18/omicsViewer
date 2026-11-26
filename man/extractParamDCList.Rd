@@ -12,9 +12,12 @@ extractParamDCList(x, prefix = "ResponseCurve")
 \item{prefix}{for column header}
 }
 \value{
-a data.frame
+a numeric matrix, or \code{NULL} when all fittings failed
 }
 \description{
-Extracting parameter from a list of drc object and return a data.frame,
-which can be incorporated into the object visualized by omicsViewer
+Extracting parameter from a list of drc object (e.g. the return value of
+\code{\link{drmMat}}) and return a numeric matrix: one row per feature,
+one column per curve parameter (see \code{\link{extractParamDC}}). The
+matrix can be incorporated into the feature data of the object visualized
+by omicsViewer. Features whose fit failed have \code{NA} in every column.
 }

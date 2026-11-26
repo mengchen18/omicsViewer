@@ -5,18 +5,14 @@
 ^AGENTS\.md$
 ^CLAUDE\.md$
 
-# agent e2e harness: credentials and local artifacts must never ship
-^tests/e2e_agent/provider\.env$
-^tests/e2e_agent/node_modules/
-^tests/e2e_agent/artifacts/
-^tests/e2e_agent/tier_a_results\.json$
+# Developer-only test suites and artifacts never ship
+^tests_dev($|/)
 
-# agent e2e harness: the Node harness itself is not part of the R package
-^tests/e2e_agent/.*\.mjs$
-^tests/e2e_agent/package.*\.json$
-^tests/e2e_agent/score_tier_b_gate\.R$
-^tests/e2e_agent/tier_b_tasks\.md$
-^tests/e2e_agent/README
+# Local test fixtures are not included in source builds
+^tests/fixtures/
+
+# Exclude any E2E workspace directory under tests, at any depth
+^tests/(.*/)?[^/]*e2e[^/]*/
 
 # local-only build artifact at the repo root (1.1 MB)
 ^index\.html$
@@ -38,7 +34,8 @@
 ^\.codegraph/
 ^\.claude/
 ^\.github/
-^\.fuse_hidden
+(^|/)\.fuse_hidden
+(^|/)\.nfs
 # zero-byte / stray R session plot dumps - root and any subdir
 (^|/)Rplots\.pdf$
 
@@ -46,9 +43,8 @@
 # local playwright/node_modules install of ~12.6 MB
 ^tests/e2e/
 
-# local UI-verification screenshots and the widget-sweep working set
-^tests/artifacts_ui/
-^tests/e2e_agent/widget_sweep/
+# local UI-verification screenshots
+^tests/artifacts_ui($|/)
 
 # root-level planning docs - not part of the package
 ^SQLITE_REVIVAL_PLAN\.md$

@@ -172,7 +172,7 @@ A named list (the context bundle).
 }
 \description{
 Internal registry + socket for the built-in result-space
-  panels (PANEL_DEBT_PLAN.md sections 3-4, WP-0). The registry is ONE
+  panels. The registry is ONE
   ordered list of validated records describing every built-in panel
   (module pair, store prefix, tab value, status key, availability
   predicate); \code{\link{rs_tab_set}} is the ONE availability function
@@ -284,11 +284,11 @@ working. Fields:
     (\code{status()$analyst_<key>}); \code{reactive(NULL)} by default.
     Status OUT stays the module's return value this pass (the
     convention is documented, not re-plumbed).}
-  \item{keep}{Retention closure (a fresh \code{\link{panel_keep()}}
+  \item{keep}{Retention closure (a fresh \code{\link{panel_keep}()}
     instance per context - D3, never package-level).}
   \item{triset}{Partial application of \code{\link{panel_triset_bind}}
     over this context's store/keep.}
-  \item{table}{Passthrough to \code{\link{dataTableDownload_module}}
+  \item{table}{Passthrough to \code{dataTableDownload_module}
     with this context's store forwarded (the sanctioned table pattern;
     dormant until adopted).}
   \item{logger}{Dormant no-op by default (D14); accepts any event call.}
