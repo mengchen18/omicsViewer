@@ -167,10 +167,18 @@ line_rect <- function(l, coord) {
   if (l$corner == "None")
     return(NULL)
 
-  minx <- min(coord$x, na.rm = TRUE)
-  maxx <- max(coord$x, na.rm = TRUE)
-  miny <- min(coord$y, na.rm = TRUE)
-  maxy <- max(max(coord$y, na.rm = TRUE), y)
+  # Use FINITE values only: effect sizes such as log2FoldChange can hold
+  # +/- Inf (zero group mean); Inf bounds make the rectangle edges +/-Inf,
+  # which jsonlite serializes as the strings "Inf"/"-Inf"; plotly.js then
+  # cannot place the shape (volcano corners mangled / cut off).
+  fx <- if (is.numeric(coord$x)) coord$x[is.finite(coord$x)] else coord$x
+  fy <- if (is.numeric(coord$y)) coord$y[is.finite(coord$y)] else coord$y
+  if ((!is.numeric(fx) && !length(fx)) || (!is.numeric(fy) && !length(fy)))
+    return(NULL)
+  minx <- min(fx, na.rm = TRUE)
+  maxx <- max(fx, na.rm = TRUE)
+  miny <- min(fy, na.rm = TRUE)
+  maxy <- max(max(fy, na.rm = TRUE), y[is.finite(y)])
   x.exp <- (maxx-minx)*0.05
   y.exp <- (maxy-miny)*0.05
   if (x.exp == 0 || y.exp == 0)

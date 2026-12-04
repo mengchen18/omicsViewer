@@ -1,3 +1,10 @@
+Changes in version 2.1.89
+Volcano corner shapes with Inf coordinates (2026-11):
+ - line_rect: rectangle bounds are now computed from finite values only;
+   effect sizes such as log2FoldChange can hold +/- Inf (zero group mean),
+   which made the corner rectangle edges +/- Inf, serialized as the
+   strings "Inf"/"-Inf" so plotly.js could not place the shape
+
 Changes in version 2.1.88
 Package test and build hygiene (2026-11):
  - keep portable statistical and core-function tests in tests; move UI,
