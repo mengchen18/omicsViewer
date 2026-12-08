@@ -1,3 +1,21 @@
+Changes in version 2.1.90
+STRING enrichment query at app start (2026-12):
+ - string_module: the enrichment eventReactive gs on .run_signal() now
+   carries ignoreInit = TRUE (matching the network observer). Because
+   .run_signal() is a reactiveVal(0L) (non-NULL at init), the first
+   eager read of gs() - the dataTableDownload store-sync observer,
+   wired whenever the module gets a widget store - ran the whole
+   valueExpr with NO Run click whenever data was already present at
+   the first flush (omicsViewer(ESVObj = ...) injection): the "Querying
+   STRING enrichment database ..." modal popped and, with an empty
+   selection, stringGSA(genes = character(0)) returned the "No genes
+   provided" error notification. The file-picker/RDS flow was unaffected
+   only by accident (its first read req-fails before data exists and the
+   eventReactive caches that failure). Also guard the empty-selection
+   Run click with req(length(reactive_ids()) > 0) so it shows the single
+   validation notification instead of a second empty query, and drop the
+   dead gs <- reactiveVal() line
+
 Changes in version 2.1.89
 Volcano corner shapes with Inf coordinates (2026-11):
  - line_rect: rectangle bounds are now computed from finite values only;

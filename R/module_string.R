@@ -345,10 +345,11 @@ string_module <- function(
     nk(r)
   }
   observeEvent(.run_signal(), .string_run_body(), ignoreInit = TRUE)
-  
-  gs <- reactiveVal()
   gs <- eventReactive( .run_signal(), {
     req(!overflow())
+    # empty selection: .string_run_body() already validates and notifies;
+    # the enrichment query must not run (and notify) a second time
+    req(length(reactive_ids()) > 0)
     show_modal_spinner(text = "Querying STRING enrichment database ...")
     # R-L3: any error (or early return) below must still take the modal down
     on.exit(remove_modal_spinner(), add = TRUE)
@@ -379,7 +380,13 @@ string_module <- function(
       "category", "term", "gene number", "background number",
       "TaxonId", "inputGenes", "preferredNames", "p value", "fdr", "description")
     tab
-  })
+    # ignoreInit: .run_signal() is a reactiveVal(0L) - non-NULL at init -
+    # so without this flag the first (eager) read of gs() runs the whole
+    # valueExpr with NO Run click whenever data is already present at
+    # the first flush (omicsViewer(ESVObj = ...) / annotatedSE), firing
+    # stringGSA with the empty selection; the network observer above
+    # has always carried this guard
+  }, ignoreInit = TRUE)
 
   nores <- reactive( {
     !is.data.frame(nk()) || !is.data.frame(gs()) 
