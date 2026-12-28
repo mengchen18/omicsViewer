@@ -92,6 +92,7 @@
 #' @importFrom beeswarm beeswarm
 #' @import plotly
 # function def
+
 plotly_scatter <- function (x, y, xlab = "", ylab = "ylab", color = "", shape = "", 
                             size = 10, tooltips = NULL, regressionLine = FALSE, source = "scatterplotlysource", 
                             sizeRange = c(5, 15), highlight = NULL, highlightName = "Highlighted", 
@@ -123,8 +124,7 @@ plotly_scatter <- function (x, y, xlab = "", ylab = "ylab", color = "", shape = 
     df$x <- category_centre +
     spread_factor * (df$x - category_centre)
     df$index <- fmatch(rownames(df), paste(x, names(y), sep = "."))
-    #tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, df$x.orig, ylab, signif(df$y, digits = 3))
-    tlp <- sprintf("<b>%s: </b>%s", xlab, df$x.orig)
+    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, df$x.orig, ylab, signif(df$y, digits = 3))
     ixlab <- table(df$x.orig)
     ixlab <- structure(paste0(names(ixlab), " (n=", ixlab, ")"), names = names(ixlab))
     print('ixlab is:')
@@ -142,14 +142,13 @@ plotly_scatter <- function (x, y, xlab = "", ylab = "ylab", color = "", shape = 
     df$x <- df0$y
     df$y <- df0$x
     df$index <- fmatch(rownames(df), paste(y, names(x), sep = "."))
-    # tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(df$x, digits = 3), ylab, df$y.orig)
-    tlp <- sprintf("<b>%s: </b>%s", xlab, signif(df$x, digits = 3))
+    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(df$x, digits = 3), ylab, df$y.orig)
   }
   else if (i3) {
     df <- data.frame(x = x, y = y)
     df$index <- seq_len(nrow(df))
-    #tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(x, digits = 3), ylab, signif(y, digits = 3))
-    tlp <- sprintf("<b>%s: </b>%s", xlab, signif(x, digits = 3))
+    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(x, digits = 3), ylab, signif(y, digits = 3))
+    
   }
   else {
     message("plotly_scatter: Unknown type x and/or y!")
@@ -165,18 +164,11 @@ plotly_scatter <- function (x, y, xlab = "", ylab = "ylab", color = "", shape = 
   df$shape <- f0(shape, i = df$index)
   df$size <- f0(size, i = df$index)
   if (!is.null(tooltips)){ 
-    #tlp <- paste0("<b>", tooltips[df$index], "</b><br>", tlp)
-    tlp <- paste0("<b>", tooltips[df$index], "</b>")
+    tlp <- paste0("<b>", tooltips[df$index], "</b><br>", tlp)
     df$fixed_tlp <- tooltips[df$index]
     }else{
       df$fixed_tlp <- tlp
     }
-
-
-
-
-
-
 
   df$tlp <- tlp
   df$shape[is.na(df$shape)] <- "_NA_"
@@ -198,76 +190,232 @@ plotly_scatter <- function (x, y, xlab = "", ylab = "ylab", color = "", shape = 
     mop[inSelection] <- 0.75
   }
 fig <- plot_ly(data = df, source = source)
-
-
 if (i1 || i2) {
 
+  # Recover original observation indices using unique IDs
+  # already assigned in the i1/i2 branches.
+  original_names <- if (i1) names(y) else names(x)
+
+  df$index <- match(
+    sub("^.*\\.(Y[0-9]+|X[0-9]+)$", "\\1", rownames(df)),
+    original_names
+  )
+
+  if (anyNA(df$index)) {
+    stop("Could not recover original beeswarm observation indices")
+  }
+
+  # Correct tooltip mapping
+  if (!is.null(tooltips)) {
+    df$fixed_tlp <- tooltips[df$index]
+
+    if (i1) {
+      base_tlp <- sprintf(
+        "<b>%s: </b>%s<br><b>%s: </b>%s",
+        xlab,
+        as.character(x[df$index]),
+        ylab,
+        signif(y[df$index], digits = 3)
+      )
+    } else {
+      base_tlp <- sprintf(
+        "<b>%s: </b>%s<br><b>%s: </b>%s",
+        xlab,
+        signif(x[df$index], digits = 3),
+        ylab,
+        as.character(y[df$index])
+      )
+    }
+
+    df$tlp <- paste0(
+      "<b>", df$fixed_tlp, "</b><br>",
+      base_tlp
+    )
+  }
+
   if (i1) {
-    
+
+    # Use numeric category positions for both traces
+    categories <- unique(as.character(x[!is.na(x)]))
+
+    # Match the beeswarm category positions to original categories
+    # using the original category names in the beeswarm data.
+    swarm_categories <- as.character(x[df$index])
+
+    category_positions <- tapply(
+      round(df$x),
+      swarm_categories,
+      function(z) as.numeric(names(sort(table(z), decreasing = TRUE))[1])
+    )
+
+    categories <- names(sort(category_positions))
+
+    # Build boxplot data using the same numeric coordinates
     box_df <- data.frame(
-      category = x,
+      category = as.character(x),
       value = y
     )
 
-   try({
-     if (!extra_phenotypes == '') {
-       conditions <- strsplit(extra_phenotypes, "_vs_")[[1]]
-        extra_cols <- setdiff(conditions, unique(box_df$category))
-     box_df <- rbind(
-     box_df,
-     data.frame(
-     category = extra_cols,
-     value = min(box_df$value, na.rm = TRUE)
-     ))
-     }
+    box_df$position <- unname(
+      category_positions[box_df$category]
+    )
 
+    # Preserve your extra phenotype handling
+    try({
+      if (!extra_phenotypes == '') {
+
+        conditions <- strsplit(extra_phenotypes, "_vs_")[[1]]
+
+        extra_cols <- setdiff(
+          conditions,
+          unique(box_df$category)
+        )
+
+        if (length(extra_cols) > 0) {
+          next_positions <- seq(
+            max(category_positions) + 1,
+            length.out = length(extra_cols)
+          )
+
+          box_df <- rbind(
+            box_df,
+            data.frame(
+              category = extra_cols,
+              value = min(box_df$value, na.rm = TRUE),
+              position = next_positions
+            )
+          )
+
+          category_positions <- c(
+            category_positions,
+            setNames(next_positions, extra_cols)
+          )
+        }
+      }
     })
-    
+
+    # Boxplot with numeric x-coordinates
     fig <- add_trace(
       fig,
       data = box_df,
-      x = ~category,
+      x = ~position,
       y = ~value,
       type = "box",
-
       boxpoints = FALSE,
-
       fillcolor = "rgba(150,150,150,0.20)",
-
       line = list(
         color = "rgba(120,120,120,0.7)",
         width = 1
       ),
-
       whiskerwidth = 0.5,
-
       hoverinfo = "skip",
-      showlegend = FALSE
+      showlegend = FALSE,
+      inherit = FALSE
+    )
+
+    # Display category names on the numeric axis
+    fig <- plotly::layout(
+      fig,
+      xaxis = list(
+        tickmode = "array",
+        tickvals = unname(category_positions),
+        ticktext = names(category_positions)
+      )
     )
   }
 
-    fig <- add_trace(
-      fig,
-      x = ~x,
-      y = ~y,
-      color = ~color,
-      colors = cc,
-      symbol = ~shape,
-      marker = list(
-        size = 8,      # choose desired size
-        opacity = mop
-      ),
-      type = "scatter",
-      mode = "markers",
-      #text = ~tlp,
-      hoverinfo = "skip",
-      hovertemplate = NULL,
-      showlegend = FALSE
-    )
-
-
+  # Scatter trace using the same numeric coordinates
+  fig <- add_trace(
+    fig,
+    data = df,
+    x = ~x,
+    y = ~y,
+    color = ~color,
+    colors = cc,
+    symbol = ~shape,
+    marker = list(
+      size = 8,
+      opacity = mop
+    ),
+    type = "scatter",
+    mode = "markers",
+    text = ~tlp,
+    hoverinfo = "text",
+    showlegend = FALSE,
+    inherit = FALSE
+  )
 
 }
+
+# if (i1 || i2) {
+
+#   if (i1) {
+    
+#     box_df <- data.frame(
+#       category = x,
+#       value = y
+#     )
+
+#    try({
+#      if (!extra_phenotypes == '') {
+#        conditions <- strsplit(extra_phenotypes, "_vs_")[[1]]
+#         extra_cols <- setdiff(conditions, unique(box_df$category))
+#      box_df <- rbind(
+#      box_df,
+#      data.frame(
+#      category = extra_cols,
+#      value = min(box_df$value, na.rm = TRUE)
+#      ))
+#      }
+
+#     })
+    
+#     fig <- add_trace(
+#       fig,
+#       data = box_df,
+#       x = ~category,
+#       y = ~value,
+#       type = "box",
+
+#       boxpoints = FALSE,
+
+#       fillcolor = "rgba(150,150,150,0.20)",
+
+#       line = list(
+#         color = "rgba(120,120,120,0.7)",
+#         width = 1
+#       ),
+
+#       whiskerwidth = 0.5,
+
+#       hoverinfo = "skip",
+#       showlegend = FALSE
+#     )
+#   }
+
+#     fig <- add_trace(
+#       fig,
+#       x = ~x,
+#       y = ~y,
+#       color = ~color,
+#       colors = cc,
+#       symbol = ~shape,
+#       marker = list(
+#         size = 8,      # choose desired size
+#         opacity = mop
+#       ),
+#       type = "scatter",
+#       mode = "markers",
+#       text = ~tlp,
+#       #hoverinfo = "skip",
+#       hoverinfo = "text",
+#       #hovertemplate = NULL,
+#       showlegend = FALSE
+#     )
+
+
+
+# }
   else {
 
     if (fixtooltip) {
@@ -340,7 +488,6 @@ if (i1 || i2) {
   xlab <- sub("_vs_", " vs ", xlab)
   }
 
-
   if (grepl("-log10 q-value", ylab, ignore.case = TRUE)) {
   ylab <- "-log10 q-value "
   }
@@ -349,10 +496,6 @@ if (i1 || i2) {
   ylab <- "-log10 p-value "
   }
   
-
-
-
-
   fig <- plotly::layout(fig, xaxis = list(title = xlab), yaxis = list(title = ylab), 
                         shapes = rect, legend = list(orientation = "h", xanchor = "left", 
                                                      x = 0, y = 1, yanchor = "bottom"))
@@ -364,7 +507,6 @@ if (i1 || i2) {
                         modeBarButtonsToAdd = modeBarAdd)
   return(list(fig = toWebGL(fig), data = df))
 }
-
 
 
 
