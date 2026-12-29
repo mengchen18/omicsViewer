@@ -195,7 +195,7 @@ if (i1 || i2) {
   # Recover original observation indices using unique IDs
   # already assigned in the i1/i2 branches.
   original_names <- if (i1) names(y) else names(x)
-
+  tooltips <- rownames(df)
   df$index <- match(
     sub("^.*\\.(Y[0-9]+|X[0-9]+)$", "\\1", rownames(df)),
     original_names
