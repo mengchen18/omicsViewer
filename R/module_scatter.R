@@ -136,23 +136,41 @@ plotly_scatter <- function(
   
   ## prepare data.frame differently
   if (i1) {
-    names(y) <- paste0("Y", seq_along(y))
-    df <- beeswarm(y ~ x, corral = "wrap", do.plot = FALSE, corralWidth = 0.75)
-    df$index <- fmatch(rownames(df), paste(x, names(y), sep = "."))
-    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, df$x.orig, ylab, signif(df$y, digits = 3))
+    y_clean <- y
+    y_clean[!is.finite(y_clean)] <- NA_real_
+    if (!any(!is.na(x) & !is.na(y_clean))) {
+      return(NULL)
+    }
+    names(y_clean) <- paste0("Y", seq_along(y_clean))
+    df <- beeswarm(y_clean ~ x, method = "swarm", corral = "wrap", do.plot = FALSE, corralWidth = 0.75)
+    df$centre <- round(df$x)
+    df$index <- match(sub("^.*\\.(Y[0-9]+)$", "\\1", rownames(df)), names(y_clean))
+    if (anyNA(df$index)) {
+      stop("plotly_scatter: Could not recover original beeswarm observation indices")
+    }
+    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, as.character(x[df$index]), ylab, signif(df$y, digits = 3))
 
     ixlab <- table(df$x.orig)
     ixlab <- structure(paste0(names(ixlab), " (n=", ixlab, ")"), names = names(ixlab))
-    df$x.orig <- ixlab[df$x.orig]
+    df$x.orig <- unname(ixlab[match(as.character(df$x.orig), names(ixlab))])
 
   } else if (i2) {
-    names(x) <- paste0("X", seq_along(x))
-    df0 <- beeswarm(x ~ y, corral = "wrap", do.plot = FALSE, corralWidth = 0.9)
+    x_clean <- x
+    x_clean[!is.finite(x_clean)] <- NA_real_
+    if (!any(!is.na(y) & !is.na(x_clean))) {
+      return(NULL)
+    }
+    names(x_clean) <- paste0("X", seq_along(x_clean))
+    df0 <- beeswarm(x_clean ~ y, method = "swarm", corral = "wrap", do.plot = FALSE, corralWidth = 0.9)
     df <- df0
+    df$centre <- round(df0$x)
     df$x <- df0$y
     df$y <- df0$x
-    df$index <- fmatch(rownames(df), paste(y, names(x), sep = "."))
-    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(df$x, digits = 3), ylab, df$y.orig)
+    df$index <- match(sub("^.*\\.(X[0-9]+)$", "\\1", rownames(df)), names(x_clean))
+    if (anyNA(df$index)) {
+      stop("plotly_scatter: Could not recover original beeswarm observation indices")
+    }
+    tlp <- sprintf("<b>%s: </b>%s<br><b>%s: </b>%s", xlab, signif(df$x, digits = 3), ylab, as.character(y[df$index]))
   } else if (i3) {
     df <- data.frame(x = x, y = y)
     df$index <- seq_len(nrow(df))
@@ -204,20 +222,60 @@ plotly_scatter <- function(
 
   fig <- plot_ly(data = df, source = source)
   if (i1 || i2) {
-    # set.seed(8610)
-    fig <- add_trace(fig, x = ~ x, y = ~ y, color = ~ color, colors = cc, symbol = ~ shape, size = ~ size, 
+    if (i1) {
+      tick_df <- unique(df[, c("centre", "x.orig"), drop = FALSE])
+      tick_df <- tick_df[order(tick_df$centre), , drop = FALSE]
+      box_df <- data.frame(
+        position = df$centre,
+        value = df$y,
+        stringsAsFactors = FALSE
+      )
+
+      fig <- add_trace(
+        fig,
+        data = box_df,
+        x = ~position,
+        y = ~value,
+        type = "box",
+        sizes = sizeRange,
+        boxpoints = FALSE,
+        fillcolor = "rgba(150,150,150,0.20)",
+        line = list(color = "rgba(120,120,120,0.7)", width = 1),
+        whiskerwidth = 0.5,
+        hoverinfo = "skip",
+        showlegend = FALSE,
+        inherit = FALSE
+      )
+      fig <- plotly::layout(
+        fig,
+        yaxis = list(title = ylab),
+        xaxis = list(
+          title = xlab,
+          tickmode = "array",
+          tickvals = tick_df$centre,
+          ticktext = as.character(tick_df$x.orig)
+        )
+      )
+    }
+
+    fig <- add_trace(fig, data = df, x = ~ x, y = ~ y, color = ~ color, colors = cc, symbol = ~ shape, size = ~ size, 
                      sizes = sizeRange, marker = list(sizemode = 'diameter', opacity = mop), type = "scatter", mode = "markers",
-                     text = ~ tlp, hoverinfo = 'text', showlegend = FALSE)
-    if (i1)
+                     text = ~ tlp, hoverinfo = 'text', showlegend = FALSE, inherit = FALSE)
+    if (i2) {
+      tick_df <- unique(df[, c("centre", "x.orig"), drop = FALSE])
+      tick_df <- tick_df[order(tick_df$centre), , drop = FALSE]
       fig <- plotly::layout(
-        fig, yaxis = list(title = ylab), xaxis = list( title = xlab, tickvals = unique(round(df$x)), ticktext = unique(df$x.orig) )
+        fig,
+        xaxis = list(title = xlab),
+        yaxis = list(
+          title = ylab,
+          tickmode = "array",
+          tickvals = tick_df$centre,
+          ticktext = as.character(tick_df$x.orig)
+        )
       )
-    if (i2)
-      fig <- plotly::layout(
-        fig, xaxis = list(title = xlab), yaxis = list( title = ylab, tickvals = unique(round(df$y)), ticktext = unique(df$x.orig) )
-      )
+    }
   } else {
-    # set.seed(8610)
     fig <- add_trace(
       fig, x = ~ x, y = ~ y, color = ~ color, colors = cc, symbol = ~ shape, size = ~ size, sizes = sizeRange,
       marker = list(sizemode = 'diameter', opacity = mop), text = ~ tlp, hoverinfo = "text", type = "scatter", mode = "markers"
@@ -506,8 +564,8 @@ plotly_scatter_module <- function(
   hm <- reactive({
     x <- committed_params()$x
     y <- committed_params()$y
-    i1 <- (is.factor(x) || is.character(x)) && is.numeric(y) # beeswarm vertical
-    i2 <- (is.factor(y) || is.character(y)) && is.numeric(x) # beeswarm horizontal
+    i1 <- (is.factor(x) || is.character(x) || is.logical(x)) && is.numeric(y) # beeswarm vertical
+    i2 <- (is.factor(y) || is.character(y) || is.logical(y)) && is.numeric(x) # beeswarm horizontal
     i3 <- is.numeric(y) && is.numeric(x) # scatter
     list( scatter = i3, beeswarm = i1 || i2, beeswarm.vertical = i1)
   })
@@ -610,7 +668,7 @@ plotly_scatter_module <- function(
   output$plotly.scatter.output <- renderPlotly({
     req(plotter()$fig)
     fig <- plotter()$fig
-    if (isTRUE(input$webgl_supported)) toWebGL(fig) else fig
+    if (isTRUE(input$webgl_supported)) suppressWarnings(toWebGL(fig)) else fig
   })
 
   rr <- reactive({

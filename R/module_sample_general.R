@@ -322,8 +322,6 @@ sample_general_module <- function(id, reactive_phenoData, reactive_expr,
     kp <- sprintf("^%s\\|", kp)
     tab <- tab[, grep(kp, colnames(tab)), drop = FALSE]
     tab <- tab[reactive_j(), , drop = FALSE]
-    ic <- vapply(tab, is.numeric, logical(1)) & vapply(tab, is.integer, logical(1))
-    tab[ic] <- lapply(tab[ic], signif, digits = 2)
     colnames(tab) <- sub('General\\|All\\|', "", colnames(tab))
     tab
   })

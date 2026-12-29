@@ -1,3 +1,18 @@
+Changes in version 2.1.91
+Integer metadata preservation and beeswarm scatter fixes (2026-12):
+ - feature_general_module / sample_general_module: remove erroneous
+   is.numeric & is.integer rounding (signif(..., digits = 2)) in metatab
+   that corrupted integer annotation columns such as coordinates and
+   counts (addressing PR #4)
+ - plotly_scatter / plotly_scatter_module: recover beeswarm observation
+   indices via regex against unique point names with anyNA() guard;
+   guard non-finite (Inf/-Inf/NaN) values and empty/all-NA inputs before
+   beeswarm(); fix ixlab factor-code indexing on dropped levels; add
+   vertical beeswarm boxplot overlay with exact pre-sort category
+   centers and warning-free plotly trace construction; align logical
+   axis classification in plotly_scatter_module and suppress benign
+   verify_webgl warnings on SVG box traces
+
 Changes in version 2.1.90
 STRING enrichment query at app start (2026-12):
  - string_module: the enrichment eventReactive gs on .run_signal() now
